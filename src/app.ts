@@ -7,6 +7,7 @@
 import { Hono } from "hono";
 import { randomUUID } from "node:crypto";
 import { verifyCertificate, loadKeys, fetchCert } from "@certifieddata/verify";
+import type { Certificate } from "@certifieddata/verify";
 import { article12Event } from "./article12.js";
 import { makeLedger } from "./ledger.js";
 
@@ -18,7 +19,8 @@ export interface AppOptions {
 }
 
 export async function createApp(opts: AppOptions): Promise<{ app: Hono; certId: string }> {
-  const cert = await fetchCert(opts.trainingCert, { offline: true });
+  // fetchCert returns the raw document; the training cert is a cert.v1 file.
+  const cert = (await fetchCert(opts.trainingCert, { offline: true })) as unknown as Certificate;
   const keys = await loadKeys({ keysFile: opts.keys, offline: true });
   const verdict = await verifyCertificate(cert, keys);
   if (verdict.verdict !== "VALID") throw new Error(`training data not verified: ${verdict.reason}`);
