@@ -23,7 +23,7 @@ jobs:
       # it via `file:../verify`, so CI checks out both repositories as siblings.
       # After the first publish, drop the verify checkout and switch this repo's
       # dependency to a published version range.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: reference-impl
       # Match the branch name on the verify repo for PR builds when it exists
@@ -40,7 +40,7 @@ jobs:
             ref="$HEAD_REF"
           fi
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: certifieddata/verify
           ref: ${{ steps.verify_ref.outputs.ref }}
