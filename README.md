@@ -1,5 +1,10 @@
 # reference-impl
 
+## Direction: open adoption and conformance
+
+This reference app is an example of verifiable evidence in a real integration. Roadmap: add reproducible positive and negative conformance examples that show how an agent or human can verify input artifacts and decision evidence without trusting the application operator. Keep existing runnable examples intact; distinguish illustrative regulatory mappings from legal compliance.
+
+
 [![CI](https://github.com/certifieddata/reference-impl/actions/workflows/ci.yml/badge.svg)](https://github.com/certifieddata/reference-impl/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Use this template](https://img.shields.io/badge/use%20this-template-181717?logo=github)](https://github.com/certifieddata/reference-impl/generate)
