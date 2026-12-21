@@ -1,0 +1,84 @@
+name: Container OS SBOM
+
+# P2 pinning hardening: build each Dockerfile in this repo from its digest-pinned base image and
+# produce a CycloneDX SBOM of the BUILT image (base OS packages + packages added by RUN apt/apk layers).
+# Read-only: contents: read, no registry push, no deploy, no secrets. Syft is pinned by version + SHA-256.
+# The built-image SBOM is uploaded as a workflow artifact for Cyber JDAC OS-package (Debian/Alpine) correlation.
+
+on:
+  pull_request:
+    paths:
+      - 'Dockerfile'
+      - 'sbom/base-images/**'
+      - '.github/workflows/container-os-sbom.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: container-os-sbom-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SYFT_VERSION: "1.58.0"
+  SYFT_SHA256: "8bf6b1b9f1cd0b9eaca595f8f4b45f5d2815850a5b0f78d31fac0023772d24e8"
+
+jobs:
+  sbom:
+    name: Build ${{ matrix.name }} + OS SBOM
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: reference-impl, dockerfile: Dockerfile, context: .}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Base images must be digest-pinned
+        run: |
+          f="${{ matrix.dockerfile }}"
+          if grep -E '^[[:space:]]*FROM[[:space:]]' "$f" | grep -vE '^[[:space:]]*FROM[[:space:]]+scratch([[:space:]]|$)' | grep -vq '@sha256:'; then
+            echo "::error file=$f::unpinned FROM (missing @sha256 digest)"
+            grep -nE '^[[:space:]]*FROM[[:space:]]' "$f"
+            exit 1
+          fi
+          grep -nE '^[[:space:]]*FROM[[:space:]]' "$f"
+
+      - name: Build image (no push)
+        run: docker build -f "${{ matrix.dockerfile }}" -t "jdac-sbom/${{ matrix.name }}:${GITHUB_SHA}" "${{ matrix.context }}"
+
+      - name: Install syft (pinned version, checksum verified)
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfL -o syft.tgz "https://github.com/anchore/syft/releases/download/v${SYFT_VERSION}/syft_${SYFT_VERSION}_linux_amd64.tar.gz"
+          echo "${SYFT_SHA256}  syft.tgz" | sha256sum -c -
+          tar xzf syft.tgz syft
+          ./syft version
+
+      - name: Generate CycloneDX SBOM of the built image
+        run: |
+          mkdir -p "$RUNNER_TEMP/sbom"
+          "$RUNNER_TEMP/syft" scan "docker:jdac-sbom/${{ matrix.name }}:${GITHUB_SHA}" -o "cyclonedx-json=$RUNNER_TEMP/sbom/${{ matrix.name }}.cdx.json" -q
+          python3 - "$RUNNER_TEMP/sbom/${{ matrix.name }}.cdx.json" <<'PY'
+          import json, sys
+          d = json.load(open(sys.argv[1]))
+          comps = d.get("components", [])
+          os_pkgs = [c for c in comps if c.get("purl", "").startswith(("pkg:deb/", "pkg:apk/"))]
+          distro = [c["name"] + " " + c.get("version", "") for c in comps if c.get("type") == "operating-system"]
+          print("CycloneDX %s: %d OS packages (deb/apk); distro=%s; total components=%d" % (d.get("specVersion"), len(os_pkgs), distro, len(comps)))
+          if not os_pkgs:
+              print("::warning::no deb/apk OS packages found in built image SBOM")
+          PY
+
+      - name: Upload SBOM artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: container-os-sbom-${{ matrix.name }}
+          path: ${{ runner.temp }}/sbom/${{ matrix.name }}.cdx.json
+          retention-days: 30
+          if-no-files-found: error
