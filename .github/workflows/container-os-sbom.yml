@@ -39,6 +39,16 @@ jobs:
         with:
           persist-credentials: false
 
+      # reference-impl depends on @certifieddata/verify via `file:../verify`. Check that sibling repo out at an
+      # immutable commit SHA (certifieddata/verify main @ 0.3.5) and hand it to the build as the named
+      # BuildKit context `verify`, mirroring the sibling-checkout pattern in ci.yml.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: certifieddata/verify
+          ref: c131bbbb21820e17573b20789a5d291a9756aa6d # main, 0.3.5
+          path: .verify-src
+          persist-credentials: false
+
       - name: Base images must be digest-pinned
         run: |
           f="${{ matrix.dockerfile }}"
@@ -50,7 +60,7 @@ jobs:
           grep -nE '^[[:space:]]*FROM[[:space:]]' "$f"
 
       - name: Build image (no push)
-        run: docker build -f "${{ matrix.dockerfile }}" -t "jdac-sbom/${{ matrix.name }}:${GITHUB_SHA}" "${{ matrix.context }}"
+        run: docker buildx build --load --build-context verify=.verify-src -f "${{ matrix.dockerfile }}" -t "jdac-sbom/${{ matrix.name }}:${GITHUB_SHA}" "${{ matrix.context }}"
 
       - name: Install syft (pinned version, checksum verified)
         run: |
